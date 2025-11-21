@@ -1,0 +1,30 @@
+{
+  "name": "motionguardian",
+  "version": "2.0.0",
+  "description": "Self-teaching spatial AI agent for motion anomaly detection",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [
+    "ai-agent",
+    "self-learning",
+    "motion-detection",
+    "spatial-intelligence",
+    "anthropic",
+    "claude",
+    "redis",
+    "loud-labs"
+  ],
+  "author": "Loud Labs",
+  "license": "MIT",
+  "type": "commonjs",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.70.1",
+    "dotenv": "^17.2.3",
+    "express": "^5.1.0",
+    "redis": "^5.10.0"
+  }
+}

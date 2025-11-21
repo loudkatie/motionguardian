@@ -1,0 +1,90 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01//EN" "http://www.w3.org/TR/html4/strict.dtd">
+<html>
+<head>
+  <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+  <meta http-equiv="Content-Style-Type" content="text/css">
+  <title></title>
+  <meta name="Generator" content="Cocoa HTML Writer">
+  <meta name="CocoaVersion" content="2685.2">
+  <style type="text/css">
+    p.p1 {margin: 0.0px 0.0px 0.0px 0.0px; font: 12.0px Helvetica}
+    p.p2 {margin: 0.0px 0.0px 0.0px 0.0px; font: 12.0px Helvetica; min-height: 14.0px}
+  </style>
+</head>
+<body>
+<p class="p1">&lt;!DOCTYPE html&gt;</p>
+<p class="p1">&lt;html&gt;</p>
+<p class="p1">&lt;head&gt;</p>
+<p class="p1"><span class="Apple-converted-space">  </span>&lt;title&gt;Motion Guardian&lt;/title&gt;</p>
+<p class="p1"><span class="Apple-converted-space">  </span>&lt;style&gt;</p>
+<p class="p1"><span class="Apple-converted-space">    </span>body { font-family: -apple-system, Arial; text-align: center; padding: 40px; }</p>
+<p class="p1"><span class="Apple-converted-space">    </span>.title { font-size: 2rem; font-weight: 600; }</p>
+<p class="p1"><span class="Apple-converted-space">    </span>#status { margin-top: 20px; font-size: 1.2rem; }</p>
+<p class="p1"><span class="Apple-converted-space">    </span>#anomaly { margin-top: 40px; font-size: 1.5rem; color: red; font-weight: bold; }</p>
+<p class="p1"><span class="Apple-converted-space">  </span>&lt;/style&gt;</p>
+<p class="p1">&lt;/head&gt;</p>
+<p class="p2"><br></p>
+<p class="p1">&lt;body&gt;</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">  </span>&lt;div class="title"&gt;Motion Guardian&lt;/div&gt;</p>
+<p class="p1"><span class="Apple-converted-space">  </span>&lt;p&gt;Ambient Motion Anomaly Agent&lt;/p&gt;</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">  </span>&lt;div id="status"&gt;Learning baseline…&lt;/div&gt;</p>
+<p class="p1"><span class="Apple-converted-space">  </span>&lt;div id="anomaly"&gt;&lt;/div&gt;</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">  </span>&lt;script&gt;</p>
+<p class="p1"><span class="Apple-converted-space">    </span>let baseline = null;</p>
+<p class="p1"><span class="Apple-converted-space">    </span>let samples = [];</p>
+<p class="p1"><span class="Apple-converted-space">    </span>let anomalyDiv = document.getElementById("anomaly");</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">    </span>window.addEventListener("devicemotion", (event) =&gt; {</p>
+<p class="p1"><span class="Apple-converted-space">      </span>let x = event.accelerationIncludingGravity.x || 0;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>let y = event.accelerationIncludingGravity.y || 0;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>let z = event.accelerationIncludingGravity.z || 0;</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">      </span>let vec = Math.sqrt(x*x + y*y + z*z);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>samples.push(vec);</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">      </span>// Build baseline for first ~3 seconds (30 samples)</p>
+<p class="p1"><span class="Apple-converted-space">      </span>if (samples.length &lt; 30) {</p>
+<p class="p1"><span class="Apple-converted-space">        </span>baseline = samples.reduce((a,b) =&gt; a+b) / samples.length;</p>
+<p class="p1"><span class="Apple-converted-space">        </span>document.getElementById("status").innerText = "Learning baseline…";</p>
+<p class="p1"><span class="Apple-converted-space">        </span>return;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>}</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">      </span>document.getElementById("status").innerText =</p>
+<p class="p1"><span class="Apple-converted-space">        </span>"Baseline: " + baseline.toFixed(2);</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">      </span>let diff = Math.abs(vec - baseline);</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">      </span>// Detect anomaly</p>
+<p class="p1"><span class="Apple-converted-space">      </span>if (diff &gt; 4) {</p>
+<p class="p1"><span class="Apple-converted-space">        </span>anomalyDiv.innerText = "⚠️ Anomaly Detected! Sending event…";</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">        </span>fetch("http://localhost:3000/anomaly", {</p>
+<p class="p1"><span class="Apple-converted-space">          </span>method: "POST",</p>
+<p class="p1"><span class="Apple-converted-space">          </span>headers: { "Content-Type": "application/json" },</p>
+<p class="p1"><span class="Apple-converted-space">          </span>body: JSON.stringify({</p>
+<p class="p1"><span class="Apple-converted-space">            </span>vector: vec,</p>
+<p class="p1"><span class="Apple-converted-space">            </span>baseline: baseline,</p>
+<p class="p1"><span class="Apple-converted-space">            </span>diff: diff,</p>
+<p class="p1"><span class="Apple-converted-space">            </span>timestamp: Date.now()</p>
+<p class="p1"><span class="Apple-converted-space">          </span>})</p>
+<p class="p1"><span class="Apple-converted-space">        </span>})</p>
+<p class="p1"><span class="Apple-converted-space">        </span>.then(r =&gt; r.json())</p>
+<p class="p1"><span class="Apple-converted-space">        </span>.then(d =&gt; {</p>
+<p class="p1"><span class="Apple-converted-space">          </span>anomalyDiv.innerText = "Caregiver notified ✔";</p>
+<p class="p1"><span class="Apple-converted-space">        </span>})</p>
+<p class="p1"><span class="Apple-converted-space">        </span>.catch(err =&gt; {</p>
+<p class="p1"><span class="Apple-converted-space">          </span>anomalyDiv.innerText = "Error sending anomaly.";</p>
+<p class="p1"><span class="Apple-converted-space">        </span>});</p>
+<p class="p1"><span class="Apple-converted-space">      </span>} else {</p>
+<p class="p1"><span class="Apple-converted-space">        </span>anomalyDiv.innerText = "";</p>
+<p class="p1"><span class="Apple-converted-space">      </span>}</p>
+<p class="p1"><span class="Apple-converted-space">    </span>});</p>
+<p class="p1"><span class="Apple-converted-space">  </span>&lt;/script&gt;</p>
+<p class="p2"><br></p>
+<p class="p1">&lt;/body&gt;</p>
+<p class="p1">&lt;/html&gt;</p>
+</body>
+</html>

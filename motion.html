@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>MotionGuardian - Self-Teaching Spatial AI</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
+      padding: 20px;
+      line-height: 1.6;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh;
+      margin: 0;
+      color: white;
+    }
+    .container {
+      max-width: 500px;
+      margin: 0 auto;
+      background: rgba(255, 255, 255, 0.95);
+      padding: 30px;
+      border-radius: 20px;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+      color: #333;
+    }
+    h1 {
+      margin: 0 0 10px 0;
+      font-size: 28px;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+    .subtitle {
+      color: #666;
+      font-size: 14px;
+      margin-bottom: 20px;
+    }
+    button {
+      width: 100%;
+      padding: 15px;
+      font-size: 16px;
+      font-weight: 600;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      border: none;
+      border-radius: 12px;
+      cursor: pointer;
+      transition: transform 0.2s, box-shadow 0.2s;
+      margin-bottom: 15px;
+    }
+    button:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 10px 25px rgba(102, 126, 234, 0.4);
+    }
+    button:active {
+      transform: translateY(0);
+    }
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+      transform: none;
+    }
+    #status {
+      font-weight: 500;
+      margin-top: 20px;
+      padding: 15px;
+      background: #f8f9fa;
+      border-radius: 12px;
+      border-left: 4px solid #667eea;
+      font-size: 14px;
+    }
+    .metrics {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 15px;
+    }
+    .metric {
+      background: white;
+      padding: 12px;
+      border-radius: 10px;
+      border: 1px solid #e0e0e0;
+    }
+    .metric-label {
+      font-size: 11px;
+      color: #999;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 4px;
+    }
+    .metric-value {
+      font-size: 20px;
+      font-weight: 700;
+      color: #667eea;
+    }
+    .learning-indicator {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      background: #4caf50;
+      border-radius: 50%;
+      margin-right: 6px;
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.3; }
+    }
+    .history-link {
+      display: block;
+      text-align: center;
+      margin-top: 15px;
+      color: #667eea;
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 500;
+    }
+    .history-link:hover {
+      text-decoration: underline;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>MotionGuardian</h1>
+    <p class="subtitle">Self-teaching spatial AI that learns your motion patterns</p>
+
+    <button id="startBtn">Start Learning</button>
+    <button id="simulateBtn" style="background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);">Simulate Fall (Demo)</button>
+
+    <div id="status">
+      <span class="learning-indicator"></span>Waiting to start...
+    </div>
+
+    <div class="metrics">
+      <div class="metric">
+        <div class="metric-label">Baseline</div>
+        <div class="metric-value" id="baselineValue">--</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Current</div>
+        <div class="metric-value" id="currentValue">--</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Anomalies</div>
+        <div class="metric-value" id="anomalyCount">0</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Learning Events</div>
+        <div class="metric-value" id="eventCount">0</div>
+      </div>
+    </div>
+
+    <a href="http://localhost:3000/history" class="history-link" target="_blank">
+      View Learning History →
+    </a>
+  </div>
+
+  <script>
+    const API_BASE = "http://localhost:3000";
+    let baseline = null;
+    let isTracking = false;
+    let eventCount = 0;
+    let anomalyCount = 0;
+    let lastAnomalyTime = 0;
+    const ANOMALY_COOLDOWN = 3000; // 3 seconds between anomaly reports
+
+    function vectorMagnitude(x, y, z) {
+      return Math.sqrt(x*x + y*y + z*z);
+    }
+
+    function updateStatus(message, isLearning = false) {
+      const status = document.getElementById("status");
+      status.innerHTML = isLearning
+        ? `<span class="learning-indicator"></span>${message}`
+        : message;
+    }
+
+    function updateMetrics(current) {
+      if (baseline) {
+        document.getElementById("baselineValue").textContent = baseline.toFixed(1);
+      }
+      if (current) {
+        document.getElementById("currentValue").textContent = current.toFixed(1);
+      }
+      document.getElementById("anomalyCount").textContent = anomalyCount;
+      document.getElementById("eventCount").textContent = eventCount;
+    }
+
+    async function sendAnomaly(vector, baseline, diff) {
+      const now = Date.now();
+      if (now - lastAnomalyTime < ANOMALY_COOLDOWN) {
+        return; // Skip if too soon after last anomaly
+      }
+      lastAnomalyTime = now;
+      anomalyCount++;
+
+      updateStatus("⚠️ Anomaly detected - analyzing...", true);
+
+      try {
+        const response = await fetch(`${API_BASE}/anomaly`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            vector,
+            baseline,
+            diff,
+            timestamp: now
+          })
+        });
+
+        const result = await response.json();
+        updateStatus(`✓ Agent response: "${result.message.substring(0, 60)}..."`, true);
+        updateMetrics(vector);
+      } catch (err) {
+        updateStatus(`❌ Error: ${err.message}`);
+        console.error("Anomaly send error:", err);
+      }
+    }
+
+    async function sendLearningEvent(vector) {
+      eventCount++;
+
+      try {
+        await fetch(`${API_BASE}/learn`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            vector,
+            timestamp: Date.now()
+          })
+        });
+        updateMetrics(vector);
+      } catch (err) {
+        console.error("Learning event error:", err);
+      }
+    }
+
+    function startTracking() {
+      if (isTracking) return;
+      isTracking = true;
+
+      document.getElementById("startBtn").disabled = true;
+      updateStatus("Learning your baseline motion pattern...", true);
+
+      window.addEventListener("devicemotion", handleMotion);
+    }
+
+    function handleMotion(event) {
+      const { x, y, z } = event.accelerationIncludingGravity || {};
+
+      if (x == null || y == null || z == null) return;
+
+      const magnitude = vectorMagnitude(x, y, z);
+
+      // Initial baseline establishment
+      if (!baseline) {
+        baseline = magnitude;
+        updateStatus("Baseline established. Now monitoring for anomalies...", true);
+        updateMetrics(magnitude);
+        return;
+      }
+
+      const diff = Math.abs(magnitude - baseline);
+
+      // Send all data as learning events (agent learns continuously)
+      sendLearningEvent(magnitude);
+
+      // Dynamic threshold: starts at 5, but agent will adapt this over time
+      if (diff > 5) {
+        sendAnomaly(magnitude, baseline, diff);
+        // Update local baseline gradually (moving average)
+        baseline = baseline * 0.9 + magnitude * 0.1;
+      }
+
+      updateStatus(`Monitoring... (Δ ${diff.toFixed(1)})`, true);
+      updateMetrics(magnitude);
+    }
+
+    // Simulate fall for demo purposes
+    async function simulateFall() {
+      updateStatus("Simulating fall event...", true);
+      anomalyCount++;
+
+      try {
+        const response = await fetch(`${API_BASE}/simulate/fall`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            timestamp: Date.now()
+          })
+        });
+
+        const result = await response.json();
+        updateStatus(`✓ Simulated fall - Agent: "${result.message.substring(0, 60)}..."`, true);
+        updateMetrics(result.vector);
+      } catch (err) {
+        updateStatus(`❌ Simulation error: ${err.message}`);
+      }
+    }
+
+    // Event listeners
+    document.getElementById("startBtn").onclick = async () => {
+      if (typeof DeviceMotionEvent !== 'undefined' &&
+          typeof DeviceMotionEvent.requestPermission === "function") {
+        try {
+          const permission = await DeviceMotionEvent.requestPermission();
+          if (permission !== "granted") {
+            alert("Motion permission denied. Cannot track motion.");
+            return;
+          }
+        } catch (err) {
+          console.error("Permission error:", err);
+          alert("Error requesting motion permission: " + err.message);
+          return;
+        }
+      }
+      startTracking();
+    };
+
+    document.getElementById("simulateBtn").onclick = simulateFall;
+
+    // Auto-start tracking on desktop (no permission needed)
+    if (typeof DeviceMotionEvent === 'undefined' ||
+        typeof DeviceMotionEvent.requestPermission !== "function") {
+      updateStatus("Desktop mode - click Simulate Fall to test agent", false);
+    }
+  </script>
+</body>
+</html>
